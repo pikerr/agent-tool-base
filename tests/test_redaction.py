@@ -12,6 +12,9 @@ def test_is_sensitive_key():
     assert is_sensitive_key("admin_token") is True
     assert is_sensitive_key("api_key") is True
     assert is_sensitive_key("private_key") is True
+    assert is_sensitive_key("preshared_key") is True
+    assert is_sensitive_key("preshared-key") is True
+    assert is_sensitive_key("psk") is True
     assert is_sensitive_key("client_secret") is True
 
     # Safe keys

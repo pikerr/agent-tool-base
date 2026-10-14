@@ -12,6 +12,10 @@ SENSITIVE_KEY_EXACT = {
     "apikey",
     "private_key",
     "privatekey",
+    "preshared_key",
+    "presharedkey",
+    "preshared-key",
+    "psk",
     "authorization",
     "auth",
     "credential",
@@ -25,6 +29,8 @@ SENSITIVE_KEY_PATTERNS = [
     re.compile(r"secret", re.IGNORECASE),
     re.compile(r"token", re.IGNORECASE),
     re.compile(r"private[-_]?key", re.IGNORECASE),
+    re.compile(r"preshared[-_]?key", re.IGNORECASE),
+    re.compile(r"^psk$", re.IGNORECASE),
 ]
 
 SAFE_KEY_PATTERNS = [
