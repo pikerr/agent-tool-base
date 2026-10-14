@@ -13,6 +13,7 @@ from .exit_codes import (
     TimeoutError,
     ValidationError,
 )
+from .profiles import DeviceProfile, DeviceRegistry
 from .projection import parse_fields, project_fields
 from .redaction import is_sensitive_key, redact_data, redact_text
 from .skill import (
@@ -41,6 +42,8 @@ __all__ = [
     "ConfigurationError",
     "Credentials",
     "CtlError",
+    "DeviceProfile",
+    "DeviceRegistry",
     "ExitCode",
     "NetworkError",
     "NotFoundError",
