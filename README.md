@@ -1,6 +1,6 @@
-# agentic-ctl-base
+# agent-cli-base
 
-Zero-dependency Python foundation for agent-first command-line utilities (`*ctl`), implementing the [Agentic CTL Manifest](https://github.com/pikerr/agentic-ctl-manifest).
+Zero-dependency Python foundation for agent-first command-line utilities, implementing the [Agentic CTL Manifest](https://github.com/pikerr/agentic-ctl-manifest).
 
 ## Features
 

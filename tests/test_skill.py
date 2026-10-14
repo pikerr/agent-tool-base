@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
-from agentic_ctl_base.skill import (
+from agent_cli_base.skill import (
     check_skill_hint,
     extract_skill_name,
     extract_skill_version,

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from agentic_ctl_base.redaction import (
+from agent_cli_base.redaction import (
     is_sensitive_key,
     redact_data,
     redact_text,

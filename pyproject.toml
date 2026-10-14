@@ -1,7 +1,7 @@
 [project]
-name = "agentic-ctl-base"
+name = "agent-cli-base"
 version = "0.1.0"
-description = "Lightweight, zero-dependency foundation for agent-first CTL command-line utilities"
+description = "Lightweight, zero-dependency foundation for agent-first command-line interfaces"
 readme = "README.md"
 authors = [
     { name = "pikerr", email = "peter.bobov@gmail.com" }

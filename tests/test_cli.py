@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import json
-from agentic_ctl_base.cli import AgenticApp
-from agentic_ctl_base.exit_codes import ExitCode
-from agentic_ctl_base.streams import CapturedStreams
+from agent_cli_base.cli import AgenticApp
+from agent_cli_base.exit_codes import ExitCode
+from agent_cli_base.streams import CapturedStreams
 
 SAMPLE_SKILL = """---
 name: myctl
