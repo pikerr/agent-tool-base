@@ -374,6 +374,7 @@ def introspect_parser(
     mutating = mutating_actions or {
         "create", "update", "enable", "disable", "set", "reset", "reset-traffic",
         "revoke", "delete", "remove", "rm", "restart", "restart-all", "reboot",
+        "post", "patch", "put", "apply", "isolate", "block", "unblock",
     }
     local = local_roots or {"profile", "router", "skill", "schema", "config"}
     ignored = ignored_aliases or {"user", "node", "host", "squad", "inbound", "diag", "rm"}
