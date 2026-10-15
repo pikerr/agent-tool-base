@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .cli import AgenticApp, CommandArg, CommandMeta, CommandOption
+from .cli import AgenticApp, CommandArg, CommandMeta, CommandOption, introspect_parser
 from .credentials import Credentials
 from .exit_codes import (
     AuthenticationError,
@@ -56,6 +56,7 @@ __all__ = [
     "extract_skill_version",
     "get_default_skill_targets",
     "install_skill",
+    "introspect_parser",
     "is_agent_environment",
     "is_piped",
     "is_sensitive_key",

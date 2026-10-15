@@ -351,3 +351,113 @@ class AgenticApp:
         except Exception as exc:
             self.streams.diagnostic(f"Unexpected error: {exc}")
             return ExitCode.GENERAL_ERROR
+
+
+def introspect_parser(
+    parser: argparse.ArgumentParser,
+    app_name: str,
+    app_alias: str | None = None,
+    version: str = "0.1.0",
+    description: str = "",
+    projection_map: dict[str, list[str]] | None = None,
+    mutating_actions: set[str] | None = None,
+    local_roots: set[str] | None = None,
+    global_options: list[dict[str, Any]] | None = None,
+    ignored_aliases: set[str] | None = None,
+) -> dict[str, Any]:
+    """Introspect an arbitrary (potentially nested) argparse.ArgumentParser into a structured JSON schema.
+
+    Adheres strictly to AGENTIC_CTL_MANIFEST.md section 5.5 for AI coding agents:
+    - Dot-notation projection_fields for GraphQL-style token filtering (--fields)
+    - Semantic safety markers: takesValue, mandatory, mutates, local
+    """
+    mutating = mutating_actions or {
+        "create", "update", "enable", "disable", "set", "reset", "reset-traffic",
+        "revoke", "delete", "remove", "rm", "restart", "restart-all", "reboot",
+    }
+    local = local_roots or {"profile", "router", "skill", "schema", "config"}
+    ignored = ignored_aliases or {"user", "node", "host", "squad", "inbound", "diag", "rm"}
+    proj_map = projection_map or {}
+
+    commands: list[dict[str, Any]] = []
+
+    def walk(p: argparse.ArgumentParser, prefix: str = "", help_map: dict[str, str] | None = None) -> None:
+        for action in p._actions:
+            if action.__class__.__name__ == "_SubParsersAction":
+                sub_helps = {
+                    choice_act.dest: (choice_act.help or "")
+                    for choice_act in getattr(action, "_choices_actions", [])
+                }
+                for name, sub in action.choices.items():
+                    if name in ignored:
+                        continue
+                    cmd_path = f"{prefix} {name}".strip()
+                    has_sub = any(a.__class__.__name__ == "_SubParsersAction" for a in sub._actions)
+                    if not has_sub:
+                        args: list[dict[str, Any]] = []
+                        opts: list[dict[str, Any]] = []
+                        for a in sub._actions:
+                            if a.dest == "help":
+                                continue
+                            if a.option_strings:
+                                long_name = next(
+                                    (opt for opt in a.option_strings if opt.startswith("--")),
+                                    a.option_strings[-1],
+                                )
+                                short_name = next(
+                                    (opt for opt in a.option_strings if not opt.startswith("--")),
+                                    None,
+                                )
+                                takes_val = not (
+                                    a.__class__.__name__ in ("_StoreTrueAction", "_StoreFalseAction", "_StoreConstAction")
+                                    or a.nargs == 0
+                                )
+                                opts.append({
+                                    "name": long_name,
+                                    "short": short_name,
+                                    "takesValue": takes_val,
+                                    "mandatory": getattr(a, "required", False),
+                                    "default": (
+                                        a.default
+                                        if a.default is not None and not str(a.default).startswith("==SUPPRESS==")
+                                        else None
+                                    ),
+                                    "description": a.help or "",
+                                })
+                            else:
+                                args.append({
+                                    "name": a.dest,
+                                    "type": "string",
+                                    "mandatory": getattr(a, "required", True),
+                                    "description": a.help or "",
+                                })
+                        last_part = cmd_path.split()[-1]
+                        first_part = cmd_path.split()[0]
+                        desc = sub_helps.get(name) or getattr(sub, "description", "") or ""
+                        cmd_info: dict[str, Any] = {
+                            "name": cmd_path,
+                            "description": desc,
+                            "mutates": last_part in mutating,
+                            "local": first_part in local,
+                            "arguments": args,
+                            "options": opts,
+                        }
+                        if cmd_path in proj_map:
+                            cmd_info["projection_fields"] = proj_map[cmd_path]
+                        commands.append(cmd_info)
+                    walk(sub, cmd_path, sub_helps)
+
+    walk(parser)
+
+    res: dict[str, Any] = {
+        "name": app_name,
+        "version": version,
+        "description": description,
+        "commands": commands,
+    }
+    if app_alias:
+        res["alias"] = app_alias
+    if global_options is not None:
+        res["global_options"] = global_options
+    return res
+

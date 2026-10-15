@@ -92,3 +92,51 @@ def test_skill_show_subcommand():
     res = json.loads(streams.stdout[0])
     assert res["name"] == "myctl"
     assert "Test CLI skill" in res["content"]
+
+
+def test_introspect_parser():
+    import argparse
+    from agent_cli_base.cli import introspect_parser
+
+    parser = argparse.ArgumentParser(prog="testctl")
+    subparsers = parser.add_subparsers(dest="command")
+
+    users_p = subparsers.add_parser("users", help="Manage users")
+    users_sub = users_p.add_subparsers(dest="action")
+
+    u_list = users_sub.add_parser("list", help="List all users")
+    u_list.add_argument("--search", "-s", help="Filter by search query")
+
+    u_del = users_sub.add_parser("delete", help="Delete user")
+    u_del.add_argument("username", help="Username to delete")
+    u_del.add_argument("--yes", "-y", action="store_true", help="Confirm deletion")
+
+    schema = introspect_parser(
+        parser,
+        app_name="testctl",
+        app_alias="tc",
+        version="1.0.0",
+        description="Test controller",
+        projection_map={
+            "users list": ["users.id", "users.username", "users.role"],
+        },
+    )
+
+    assert schema["name"] == "testctl"
+    assert schema["alias"] == "tc"
+    assert schema["version"] == "1.0.0"
+
+    cmds = {c["name"]: c for c in schema["commands"]}
+    assert "users list" in cmds
+    assert "users delete" in cmds
+
+    # Verify semantic safety markers
+    assert cmds["users list"]["mutates"] is False
+    assert cmds["users list"]["local"] is False
+    assert cmds["users list"]["projection_fields"] == ["users.id", "users.username", "users.role"]
+
+    assert cmds["users delete"]["mutates"] is True
+    del_opts = {o["name"]: o for o in cmds["users delete"]["options"]}
+    assert del_opts["--yes"]["takesValue"] is False
+    assert del_opts["--yes"]["short"] == "-y"
+
