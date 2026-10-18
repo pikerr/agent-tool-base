@@ -1,69 +1,16 @@
+"""Backward compatibility layer forwarding all exports from agent_tool_base."""
 from __future__ import annotations
 
-from .cli import AgenticApp, CommandArg, CommandMeta, CommandOption, introspect_parser
-from .credentials import Credentials
-from .exit_codes import (
-    AuthenticationError,
-    ConfigurationError,
-    CtlError,
-    ExitCode,
-    NetworkError,
-    NotFoundError,
-    PermissionError,
-    TimeoutError,
-    ValidationError,
-)
-from .profiles import DeviceProfile, DeviceRegistry
-from .projection import parse_fields, project_fields
-from .redaction import is_sensitive_key, redact_data, redact_text
-from .skill import (
-    check_skill_hint,
-    extract_skill_name,
-    extract_skill_version,
-    get_default_skill_targets,
-    install_skill,
-    stamp_skill_version,
-)
-from .streams import (
-    CapturedStreams,
-    Streams,
-    is_agent_environment,
-    is_piped,
-    should_format_as_json,
+import warnings
+
+warnings.warn(
+    "agent_cli_base is deprecated and will be removed in a future release. "
+    "Please import from agent_tool_base instead.",
+    DeprecationWarning,
+    stacklevel=2,
 )
 
-__all__ = [
-    "AgenticApp",
-    "AuthenticationError",
-    "CapturedStreams",
-    "CommandArg",
-    "CommandMeta",
-    "CommandOption",
-    "ConfigurationError",
-    "Credentials",
-    "CtlError",
-    "DeviceProfile",
-    "DeviceRegistry",
-    "ExitCode",
-    "NetworkError",
-    "NotFoundError",
-    "PermissionError",
-    "Streams",
-    "TimeoutError",
-    "ValidationError",
-    "check_skill_hint",
-    "extract_skill_name",
-    "extract_skill_version",
-    "get_default_skill_targets",
-    "install_skill",
-    "introspect_parser",
-    "is_agent_environment",
-    "is_piped",
-    "is_sensitive_key",
-    "parse_fields",
-    "project_fields",
-    "redact_data",
-    "redact_text",
-    "should_format_as_json",
-    "stamp_skill_version",
-]
+from agent_tool_base import *  # noqa: F401, F403
+from agent_tool_base import __all__ as _base_all
+
+__all__ = _base_all

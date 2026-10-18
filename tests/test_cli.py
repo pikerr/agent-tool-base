@@ -140,3 +140,41 @@ def test_introspect_parser():
     assert del_opts["--yes"]["takesValue"] is False
     assert del_opts["--yes"]["short"] == "-y"
 
+
+def test_command_alias_execution_and_schema():
+    from agent_tool_base.cli import AgenticApp
+
+    streams = CapturedStreams()
+    app = AgenticApp(
+        name="mytool",
+        version="0.2.0",
+        description="Test agentic tool",
+        streams=streams,
+    )
+
+    @app.command(name="diag", aliases=["doctor"], description="System health diagnosis")
+    def diag_cmd():
+        return {"status": "ok", "healthy": True}
+
+    # Test primary command
+    code = app.run(["diag", "--json"])
+    assert code == ExitCode.OK
+    res = json.loads(streams.stdout[0])
+    assert res["status"] == "ok"
+
+    # Test alias command
+    streams.stdout.clear()
+    code = app.run(["doctor", "--json"])
+    assert code == ExitCode.OK
+    res = json.loads(streams.stdout[0])
+    assert res["status"] == "ok"
+
+    # Test schema includes aliases
+    streams.stdout.clear()
+    code = app.run(["schema", "--json"])
+    assert code == ExitCode.OK
+    schema = json.loads(streams.stdout[0])
+    diag_cmd_meta = next(c for c in schema["commands"] if c["name"] == "diag")
+    assert diag_cmd_meta["aliases"] == ["doctor"]
+
+

@@ -1,7 +1,7 @@
 [project]
-name = "agent-cli-base"
-version = "0.1.0"
-description = "Lightweight, zero-dependency foundation for agent-first command-line interfaces"
+name = "agent-tool-base"
+version = "0.2.0"
+description = "Lightweight, zero-dependency foundation for agent-first command-line tools (Agentic Tool Architecture)"
 readme = "README.md"
 authors = [
     { name = "pikerr", email = "peter.bobov@gmail.com" }

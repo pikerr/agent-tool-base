@@ -45,3 +45,14 @@ def test_ctl_error_hierarchy():
     assert NotFoundError("Missing").exit_code == ExitCode.NOT_FOUND
     assert NetworkError("Unreachable").exit_code == ExitCode.NETWORK_ERROR
     assert TimeoutError("Timed out").exit_code == ExitCode.TIMEOUT
+
+
+def test_tool_error_alias():
+    from agent_tool_base.exit_codes import CtlError, ToolError, ValidationError
+
+    err = ToolError(ExitCode.VALIDATION_ERROR, "Invalid param")
+    assert err.exit_code == ExitCode.VALIDATION_ERROR
+    assert issubclass(ValidationError, ToolError)
+    assert issubclass(ValidationError, CtlError)
+    assert CtlError is ToolError
+
