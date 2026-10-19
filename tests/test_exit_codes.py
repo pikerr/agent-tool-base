@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from agent_cli_base.exit_codes import (
+from agent_tool_base.exit_codes import (
     AuthenticationError,
     ConfigurationError,
     CtlError,

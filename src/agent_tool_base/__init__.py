@@ -2,6 +2,14 @@ from __future__ import annotations
 
 from .cli import AgenticApp, CommandArg, CommandMeta, CommandOption, introspect_parser
 from .credentials import Credentials
+from .diagnostics import (
+    DiagnosticIssue,
+    GroupedIssues,
+    calculate_fleet_metrics,
+    format_grouped_issues,
+    format_telemetry,
+    group_diagnostic_issues,
+)
 from .exit_codes import (
     AuthenticationError,
     ConfigurationError,
@@ -45,7 +53,9 @@ __all__ = [
     "CtlError",
     "DeviceProfile",
     "DeviceRegistry",
+    "DiagnosticIssue",
     "ExitCode",
+    "GroupedIssues",
     "NetworkError",
     "NotFoundError",
     "PermissionError",
@@ -53,10 +63,14 @@ __all__ = [
     "TimeoutError",
     "ToolError",
     "ValidationError",
+    "calculate_fleet_metrics",
     "check_skill_hint",
     "extract_skill_name",
     "extract_skill_version",
+    "format_grouped_issues",
+    "format_telemetry",
     "get_default_skill_targets",
+    "group_diagnostic_issues",
     "install_skill",
     "introspect_parser",
     "is_agent_environment",

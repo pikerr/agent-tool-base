@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from agent_cli_base.exit_codes import ValidationError
-from agent_cli_base.projection import parse_fields, project_fields
+from agent_tool_base.exit_codes import ValidationError
+from agent_tool_base.projection import parse_fields, project_fields
 
 
 def test_parse_fields_deduplication_and_validation():

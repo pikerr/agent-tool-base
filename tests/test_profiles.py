@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import pytest
-from agent_cli_base.profiles import DeviceProfile, DeviceRegistry
+from agent_tool_base.profiles import DeviceProfile, DeviceRegistry
 
 
 def test_device_registry_crud(tmp_path: Path):

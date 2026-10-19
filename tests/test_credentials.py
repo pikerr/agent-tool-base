@@ -4,7 +4,7 @@ import os
 import stat
 import tempfile
 from pathlib import Path
-from agent_cli_base.credentials import Credentials
+from agent_tool_base.credentials import Credentials
 
 
 def test_credentials_env_priority(monkeypatch):
