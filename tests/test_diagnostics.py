@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from agent_tool_base.diagnostics import (
     DiagnosticIssue,
+    DiagnosticSuppression,
+    SuppressionManager,
     calculate_fleet_metrics,
+    filter_issues_by_cadence,
     format_grouped_issues,
     format_telemetry,
     group_diagnostic_issues,
@@ -142,3 +145,79 @@ def test_calculate_fleet_metrics_all_offline():
     assert res["metrics"]["hashrate"]["avg"] is None
     assert res["metrics"]["power"]["sum"] is None
     assert res["metrics"]["power"]["avg"] is None
+
+
+def test_filter_issues_by_cadence():
+    acute_issue = DiagnosticIssue(
+        code="LINK_DOWN",
+        severity="crit",
+        component="network",
+        message="Port 1 disconnected",
+        temporal_class="acute",
+    )
+    posture_issue = DiagnosticIssue(
+        code="TELNET_ENABLED",
+        severity="info",
+        component="services",
+        message="Unencrypted telnet active",
+        temporal_class="posture",
+    )
+    chronic_issue = DiagnosticIssue(
+        code="OLD_CONNTRACK_DROP",
+        severity="warn",
+        component="conntrack",
+        message="Old unreplied session",
+        temporal_class="chronic",
+        age_sec=8000,
+    )
+
+    all_issues = [acute_issue, posture_issue, chronic_issue]
+
+    # Hot ring: only acute issues, posture and chronic are excluded
+    hot = filter_issues_by_cadence(all_issues, cadence="hot")
+    assert len(hot) == 1
+    assert hot[0]["code"] == "LINK_DOWN"
+
+    # Cold ring: posture and chronic issues
+    cold = filter_issues_by_cadence(all_issues, cadence="cold")
+    assert len(cold) == 2
+    codes = {x["code"] for x in cold}
+    assert codes == {"TELNET_ENABLED", "OLD_CONNTRACK_DROP"}
+
+    # Default / all: everything included
+    full = filter_issues_by_cadence(all_issues, cadence="all")
+    assert len(full) == 3
+
+
+def test_suppression_manager(tmp_path):
+    mgr = SuppressionManager(service="test-tool", config_dir=tmp_path)
+
+    issues = [
+        DiagnosticIssue(code="TELNET_ENABLED", target="router-1", component="services"),
+        DiagnosticIssue(code="LINK_DOWN", target="router-1", component="network"),
+        DiagnosticIssue(code="TELNET_ENABLED", target="router-2", component="services"),
+    ]
+
+    # Initially no suppressions
+    active, suppressed = mgr.partition(issues)
+    assert len(active) == 3
+    assert len(suppressed) == 0
+
+    # Mute TELNET_ENABLED specifically on router-1 for 1 hour
+    mgr.mute("router-1:TELNET_ENABLED", duration_sec=3600, reason="Testing")
+    active, suppressed = mgr.partition(issues)
+    assert len(active) == 2
+    assert len(suppressed) == 1
+    assert suppressed[0]["target"] == "router-1"
+
+    # Reload from disk
+    mgr2 = SuppressionManager(service="test-tool", config_dir=tmp_path)
+    active2, suppressed2 = mgr2.partition(issues)
+    assert len(suppressed2) == 1
+
+    # Unmute
+    mgr.unmute("router-1:TELNET_ENABLED")
+    active3, suppressed3 = mgr.partition(issues)
+    assert len(active3) == 3
+    assert len(suppressed3) == 0
+

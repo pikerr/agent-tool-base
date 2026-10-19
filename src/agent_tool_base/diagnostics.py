@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+import json
 import os
+from pathlib import Path
 import sys
+import time
 from typing import Any, Callable, Sequence
 
 
@@ -16,6 +19,8 @@ class DiagnosticIssue:
     component: str = "system"
     message: str = ""
     actionable_fix: str = ""
+    temporal_class: str = "acute"  # "acute", "chronic", "posture"
+    age_sec: float | None = None
     target: str | None = None
     target_meta: dict[str, Any] = field(default_factory=dict)
 
@@ -26,7 +31,10 @@ class DiagnosticIssue:
             "component": self.component,
             "message": self.message,
             "actionable_fix": self.actionable_fix,
+            "temporal_class": self.temporal_class,
         }
+        if self.age_sec is not None:
+            d["age_sec"] = self.age_sec
         if self.target is not None:
             d["target"] = self.target
         if self.target_meta:
@@ -280,3 +288,189 @@ def calculate_fleet_metrics(
         "offline": offline_count,
         "metrics": metrics_res,
     }
+
+
+def filter_issues_by_cadence(
+    issues: Sequence[DiagnosticIssue | dict[str, Any]],
+    cadence: str = "all",
+    chronic_threshold_sec: float = 7200.0,
+) -> list[dict[str, Any]]:
+    """Filter diagnostic issues based on execution cadence (ATA Section 2.8).
+
+    Cadence modes:
+    - 'hot': Excludes 'posture' (static config/security hardening) and 'chronic'
+             (issues with age_sec >= chronic_threshold_sec or temporal_class == 'chronic').
+             Returns only acute active failures that warrant immediate agent wake-up.
+    - 'cold': Returns issues suitable for deep periodic checks (including posture and chronic).
+    - 'all': Returns all issues unpartitioned.
+    """
+    cadence_lower = cadence.lower().strip()
+    if cadence_lower in ("all", "any", "full", "deep"):
+        return [it.to_dict() if isinstance(it, DiagnosticIssue) else dict(it) for it in issues]
+
+    filtered: list[dict[str, Any]] = []
+    for item in issues:
+        d = item.to_dict() if isinstance(item, DiagnosticIssue) else dict(item)
+        temp_class = str(d.get("temporal_class") or "acute").lower().strip()
+        age = d.get("age_sec")
+        is_aged = age is not None and isinstance(age, (int, float)) and age >= chronic_threshold_sec
+
+        if cadence_lower in ("hot", "fast"):
+            # Hot ring: only acute, non-aged issues
+            if temp_class not in ("posture", "chronic") and not is_aged:
+                filtered.append(d)
+        elif cadence_lower in ("cold", "slow"):
+            # Cold ring: posture or chronic issues
+            if temp_class in ("posture", "chronic") or is_aged:
+                filtered.append(d)
+        else:
+            filtered.append(d)
+
+    return filtered
+
+
+@dataclass(slots=True)
+class DiagnosticSuppression:
+    """Acknowledged/muted issue suppression with Time-To-Live (TTL)."""
+
+    fingerprint: str
+    expires_at: float
+    reason: str = ""
+    created_at: float = field(default_factory=time.time)
+
+    @property
+    def is_active(self) -> bool:
+        return time.time() < self.expires_at
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "fingerprint": self.fingerprint,
+            "expires_at": self.expires_at,
+            "reason": self.reason,
+            "created_at": self.created_at,
+        }
+
+
+class SuppressionManager:
+    """Manages suppression of known diagnostic issues to prevent wakeup storms."""
+
+    def __init__(self, service: str = "agent-tool", config_dir: Path | str | None = None) -> None:
+        self.service = service
+        if config_dir is not None:
+            self.file_path = Path(config_dir) / "suppressions.json"
+        else:
+            self.file_path = Path.home() / ".config" / service / "suppressions.json"
+        self._suppressions: dict[str, DiagnosticSuppression] = {}
+        self.load()
+
+    def load(self) -> None:
+        """Load suppressions from disk, discarding expired ones."""
+        self._suppressions.clear()
+        if not self.file_path.is_file():
+            return
+        try:
+            with open(self.file_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            now = time.time()
+            if isinstance(data, dict):
+                for fp, item in data.items():
+                    if isinstance(item, dict):
+                        exp = float(item.get("expires_at", 0))
+                        if exp > now:
+                            self._suppressions[fp] = DiagnosticSuppression(
+                                fingerprint=fp,
+                                expires_at=exp,
+                                reason=str(item.get("reason", "")),
+                                created_at=float(item.get("created_at", now)),
+                            )
+        except Exception:
+            pass
+
+    def save(self) -> None:
+        """Prune expired and save active suppressions with secure 0600 permissions."""
+        now = time.time()
+        active = {fp: s.to_dict() for fp, s in self._suppressions.items() if s.expires_at > now}
+        self.file_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_file = self.file_path.with_suffix(".tmp")
+        with open(tmp_file, "w", encoding="utf-8") as f:
+            json.dump(active, f, indent=2)
+        try:
+            tmp_file.chmod(0o600)
+        except OSError:
+            pass
+        tmp_file.replace(self.file_path)
+        try:
+            self.file_path.chmod(0o600)
+        except OSError:
+            pass
+
+    def mute(self, fingerprint: str, duration_sec: float, reason: str = "") -> DiagnosticSuppression:
+        """Mute an issue fingerprint for a given TTL in seconds."""
+        suppression = DiagnosticSuppression(
+            fingerprint=fingerprint,
+            expires_at=time.time() + duration_sec,
+            reason=reason,
+        )
+        self._suppressions[fingerprint] = suppression
+        self.save()
+        return suppression
+
+    def unmute(self, fingerprint: str) -> bool:
+        """Remove a suppression by fingerprint."""
+        if fingerprint in self._suppressions:
+            del self._suppressions[fingerprint]
+            self.save()
+            return True
+        return False
+
+    def is_muted(
+        self,
+        code: str,
+        target: str | None = None,
+        component: str | None = None,
+    ) -> bool:
+        """Check if an issue matches any active suppression pattern."""
+        now = time.time()
+        candidates: list[str] = []
+        if target and code:
+            candidates.append(f"{target}:{code}")
+        if code:
+            candidates.append(code)
+            candidates.append(f"code:{code}")
+        if target:
+            candidates.append(f"target:{target}")
+        if component:
+            candidates.append(f"component:{component}")
+
+        for cand in candidates:
+            supp = self._suppressions.get(cand)
+            if supp and supp.expires_at > now:
+                return True
+        return False
+
+    def partition(
+        self,
+        issues: Sequence[DiagnosticIssue | dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Partition issues into (active, suppressed)."""
+        active: list[dict[str, Any]] = []
+        suppressed: list[dict[str, Any]] = []
+
+        for item in issues:
+            d = item.to_dict() if isinstance(item, DiagnosticIssue) else dict(item)
+            code = str(d.get("code") or "")
+            target = str(d.get("target") or d.get("alias") or d.get("host") or "")
+            component = str(d.get("component") or "")
+
+            if self.is_muted(code=code, target=target, component=component):
+                suppressed.append(d)
+            else:
+                active.append(d)
+
+        return active, suppressed
+
+    def list_active(self) -> list[DiagnosticSuppression]:
+        """List currently active suppressions."""
+        now = time.time()
+        return [s for s in self._suppressions.values() if s.expires_at > now]
+
