@@ -221,3 +221,37 @@ def test_suppression_manager(tmp_path):
     assert len(active3) == 3
     assert len(suppressed3) == 0
 
+
+def test_suppression_reconcile(tmp_path: Path) -> None:
+    mgr = SuppressionManager(service="test-reconcile", config_dir=tmp_path)
+
+    # Setup 2 suppressions: 1 on router-1, 1 on router-2
+    mgr.mute("router-1:TELNET_ENABLED", duration_sec=3600, reason="Work in progress")
+    mgr.mute("router-2:FAN_STALL", duration_sec=3600, reason="Replacing fan")
+
+    # Current issues only detect TELNET on router-1; FAN_STALL on router-2 is GONE (healed!)
+    current_issues = [
+        DiagnosticIssue(
+            code="TELNET_ENABLED",
+            message="Telnet open",
+            severity="warn",
+            target="router-1",
+        )
+    ]
+
+    # Reconcile without auto_clear
+    still_active, healed = mgr.reconcile(current_issues, auto_clear=False)
+    assert len(still_active) == 1
+    assert still_active[0].fingerprint == "router-1:TELNET_ENABLED"
+    assert len(healed) == 1
+    assert healed[0].fingerprint == "router-2:FAN_STALL"
+    # Ensure not deleted yet
+    assert len(mgr.list_active()) == 2
+
+    # Reconcile with auto_clear=True
+    still_active, healed = mgr.reconcile(current_issues, auto_clear=True)
+    assert len(healed) == 1
+    assert len(mgr.list_active()) == 1
+    assert mgr.list_active()[0].fingerprint == "router-1:TELNET_ENABLED"
+
+

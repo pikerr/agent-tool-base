@@ -501,3 +501,74 @@ class SuppressionManager:
         now = time.time()
         return [s for s in self._suppressions.values() if s.expires_at > now]
 
+    def reconcile(
+        self,
+        current_issues: Sequence[DiagnosticIssue | dict[str, Any]],
+        inspected_targets: Sequence[str] | set[str] | None = None,
+        auto_clear: bool = False,
+    ) -> tuple[list[DiagnosticSuppression], list[DiagnosticSuppression]]:
+        """Reconcile active suppressions against current detected issues.
+
+        Identifies suppressions whose underlying issues are still active vs
+        suppressions that have healed (issue is no longer observed).
+
+        Args:
+            current_issues: List of issues detected during the audit.
+            inspected_targets: Optional set of target IDs/hosts that were audited.
+                If provided, only suppressions tied to these targets (or global)
+                are evaluated for healing.
+            auto_clear: If True, automatically removes healed suppressions and saves to disk.
+
+        Returns:
+            Tuple of (still_active_suppressions, healed_suppressions).
+        """
+        now = time.time()
+        active_supps = [s for s in self._suppressions.values() if s.expires_at > now]
+        if not active_supps:
+            return [], []
+
+        detected_candidates: set[str] = set()
+        for item in current_issues:
+            d = item.to_dict() if isinstance(item, DiagnosticIssue) else dict(item)
+            code = str(d.get("code") or "")
+            target = str(d.get("target") or d.get("alias") or d.get("host") or "")
+            component = str(d.get("component") or "")
+            if target and code:
+                detected_candidates.add(f"{target}:{code}")
+            if code:
+                detected_candidates.add(code)
+                detected_candidates.add(f"code:{code}")
+            if target:
+                detected_candidates.add(f"target:{target}")
+            if component:
+                detected_candidates.add(f"component:{component}")
+
+        target_filter = set(inspected_targets) if inspected_targets is not None else None
+
+        still_active: list[DiagnosticSuppression] = []
+        healed: list[DiagnosticSuppression] = []
+
+        for supp in active_supps:
+            fp = supp.fingerprint
+            if target_filter is not None:
+                if ":" in fp and not fp.startswith("code:") and not fp.startswith("component:"):
+                    prefix = fp.split(":", 1)[0]
+                    if prefix.startswith("target:"):
+                        prefix = fp.split(":", 1)[1]
+                    if prefix not in target_filter:
+                        still_active.append(supp)
+                        continue
+
+            if fp in detected_candidates:
+                still_active.append(supp)
+            else:
+                healed.append(supp)
+
+        if auto_clear and healed:
+            for supp in healed:
+                if supp.fingerprint in self._suppressions:
+                    del self._suppressions[supp.fingerprint]
+            self.save()
+
+        return still_active, healed
+
