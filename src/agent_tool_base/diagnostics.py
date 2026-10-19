@@ -329,6 +329,33 @@ def filter_issues_by_cadence(
     return filtered
 
 
+def parse_duration_sec(duration_str: str) -> float:
+    """Parse human duration string (e.g. '30s', '15m', '4h', '2d', '1w') into seconds.
+
+    Defaults to 14400.0 (4 hours) if empty or invalid.
+    """
+    s = str(duration_str).strip().lower()
+    if not s:
+        return 14400.0
+    units = {
+        "s": 1.0,
+        "m": 60.0,
+        "h": 3600.0,
+        "d": 86400.0,
+        "w": 604800.0,
+    }
+    for unit, factor in units.items():
+        if s.endswith(unit):
+            try:
+                return float(s[:-len(unit)].strip()) * factor
+            except ValueError:
+                return 14400.0
+    try:
+        return float(s)
+    except ValueError:
+        return 14400.0
+
+
 @dataclass(slots=True)
 class DiagnosticSuppression:
     """Acknowledged/muted issue suppression with Time-To-Live (TTL)."""

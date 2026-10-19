@@ -12,6 +12,7 @@ from .diagnostics import (
     format_grouped_issues,
     format_telemetry,
     group_diagnostic_issues,
+    parse_duration_sec,
 )
 from .exit_codes import (
     AuthenticationError,
@@ -82,6 +83,7 @@ __all__ = [
     "is_agent_environment",
     "is_piped",
     "is_sensitive_key",
+    "parse_duration_sec",
     "parse_fields",
     "project_fields",
     "redact_data",
