@@ -108,3 +108,87 @@ def redact_text(text: str) -> str:
     for pattern, repl in TEXT_SCRUBBERS:
         result = pattern.sub(repl, result)
     return result
+
+
+def find_redacted_fields(data: Any, path: str = "") -> list[str]:
+    """Recursively identify paths of any redacted placeholders in data structure."""
+    findings: list[str] = []
+    if isinstance(data, str):
+        if data in (REDACTED_VALUE, "[REDACTED PRIVATE KEY]"):
+            findings.append(path or "root")
+    elif isinstance(data, dict):
+        for k, v in data.items():
+            current_path = f"{path}.{k}" if path else str(k)
+            findings.extend(find_redacted_fields(v, current_path))
+    elif isinstance(data, (list, tuple)):
+        for idx, item in enumerate(data):
+            current_path = f"{path}[{idx}]"
+            findings.extend(find_redacted_fields(item, current_path))
+    return findings
+
+
+def assert_no_redacted(data: Any, operation: str = "mutation") -> None:
+    """Fail-Safe Guard: prevent sending payloads containing redacted placeholders to live systems."""
+    redacted_paths = find_redacted_fields(data)
+    if redacted_paths:
+        from .exit_codes import CtlError, ExitCode
+        paths_str = ", ".join(redacted_paths[:5])
+        if len(redacted_paths) > 5:
+            paths_str += f" ... (+{len(redacted_paths) - 5} more)"
+        raise CtlError(
+            ExitCode.VALIDATION_ERROR,
+            f"OPSEC Fail-Safe Guard: Refusing to execute {operation}. "
+            f"Payload contains redacted placeholder '{REDACTED_VALUE}' at: {paths_str}. "
+            f"Aborted to prevent overwriting production credentials with masked values.",
+        )
+
+
+def restore_redacted_values(target: Any, source: Any) -> Any:
+    """Recursively replace REDACTED_VALUE in target with real values from source.
+    
+    Preserves existing secrets when patching partial configs.
+    """
+    if isinstance(target, dict) and isinstance(source, dict):
+        result: dict[str, Any] = {}
+        for k, v in target.items():
+            if k in source:
+                result[k] = restore_redacted_values(v, source[k])
+            else:
+                result[k] = v
+        return result
+
+    if isinstance(target, list) and isinstance(source, list):
+        # Match dict items by identifier if available (tag, uuid, id, name)
+        result_list: list[Any] = []
+        for idx, item in enumerate(target):
+            if isinstance(item, dict):
+                # Try to find corresponding item in source by key
+                matched_source = None
+                for id_field in ("tag", "uuid", "id", "name"):
+                    if id_field in item:
+                        matched_source = next(
+                            (s for s in source if isinstance(s, dict) and s.get(id_field) == item[id_field]),
+                            None,
+                        )
+                        if matched_source is not None:
+                            break
+                if matched_source is None and idx < len(source):
+                    matched_source = source[idx]
+
+                if matched_source is not None:
+                    result_list.append(restore_redacted_values(item, matched_source))
+                else:
+                    result_list.append(item)
+            else:
+                if item in (REDACTED_VALUE, "[REDACTED PRIVATE KEY]") and idx < len(source):
+                    result_list.append(source[idx])
+                else:
+                    result_list.append(item)
+        return result_list
+
+    if target in (REDACTED_VALUE, "[REDACTED PRIVATE KEY]"):
+        if source not in (REDACTED_VALUE, "[REDACTED PRIVATE KEY]"):
+            return source
+
+    return target
+

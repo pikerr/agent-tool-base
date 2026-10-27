@@ -28,7 +28,14 @@ from .exit_codes import (
 )
 from .profiles import DeviceProfile, DeviceRegistry
 from .projection import parse_fields, project_fields
-from .redaction import is_sensitive_key, redact_data, redact_text
+from .redaction import (
+    assert_no_redacted,
+    find_redacted_fields,
+    is_sensitive_key,
+    redact_data,
+    redact_text,
+    restore_redacted_values,
+)
 from .skill import (
     check_skill_hint,
     extract_skill_name,
@@ -69,11 +76,13 @@ __all__ = [
     "TimeoutError",
     "ToolError",
     "ValidationError",
+    "assert_no_redacted",
     "calculate_fleet_metrics",
     "check_skill_hint",
     "extract_skill_name",
     "extract_skill_version",
     "filter_issues_by_cadence",
+    "find_redacted_fields",
     "format_grouped_issues",
     "format_telemetry",
     "get_default_skill_targets",
@@ -86,6 +95,9 @@ __all__ = [
     "parse_duration_sec",
     "parse_fields",
     "project_fields",
+    "redact_data",
+    "redact_text",
+    "restore_redacted_values",
     "redact_data",
     "redact_text",
     "should_format_as_json",
