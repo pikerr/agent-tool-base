@@ -1,6 +1,6 @@
 # agent-tool-base
 
-Zero-dependency Python foundation for agent-first command-line tools, implementing the [Agentic Tool Manifest](https://github.com/pikerr/agentic-tool-manifest).
+Zero-dependency Python foundation for agent-first command-line tools.
 
 ## Features
 
