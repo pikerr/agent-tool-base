@@ -1,6 +1,6 @@
 # agent-tool-base
 
-Zero-dependency Python foundation for agent-first command-line tools.
+Zero-dependency Python foundation and engineering specification ([`docs/SPEC.md`](docs/SPEC.md)) for agent-first command-line tools.
 
 ## Features
 

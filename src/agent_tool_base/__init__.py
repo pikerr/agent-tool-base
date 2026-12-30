@@ -15,17 +15,23 @@ from .diagnostics import (
     parse_duration_sec,
 )
 from .exit_codes import (
+    RETRY_SAFE_CODES,
     AuthenticationError,
     ConfigurationError,
+    ConfirmationRequiredError,
     CtlError,
     ExitCode,
     NetworkError,
     NotFoundError,
+    OutcomeUnknownError,
     PermissionError,
     TimeoutError,
     ToolError,
     ValidationError,
+    render_error,
+    require_confirmation,
 )
+from .mcp import MCP_PROTOCOL_VERSION, SKILLS_EXTENSION_ID, McpStdioServer
 from .profiles import DeviceProfile, DeviceRegistry
 from .projection import parse_fields, project_fields
 from .redaction import (
@@ -60,6 +66,7 @@ __all__ = [
     "CommandMeta",
     "CommandOption",
     "ConfigurationError",
+    "ConfirmationRequiredError",
     "Credentials",
     "CtlError",
     "DeviceProfile",
@@ -68,9 +75,14 @@ __all__ = [
     "DiagnosticSuppression",
     "ExitCode",
     "GroupedIssues",
+    "MCP_PROTOCOL_VERSION",
+    "McpStdioServer",
     "NetworkError",
     "NotFoundError",
+    "OutcomeUnknownError",
     "PermissionError",
+    "RETRY_SAFE_CODES",
+    "SKILLS_EXTENSION_ID",
     "Streams",
     "SuppressionManager",
     "TimeoutError",
@@ -97,9 +109,9 @@ __all__ = [
     "project_fields",
     "redact_data",
     "redact_text",
+    "render_error",
+    "require_confirmation",
     "restore_redacted_values",
-    "redact_data",
-    "redact_text",
     "should_format_as_json",
     "stamp_skill_version",
 ]

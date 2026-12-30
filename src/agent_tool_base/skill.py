@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -83,6 +84,41 @@ def get_default_skill_targets(app_name: str, home_dir: Path | None = None) -> li
     return candidates
 
 
+def _install_to_target(
+    skill_file: Path,
+    stamped_content: str,
+    skill_dir: Path | None = None,
+    link: bool = False,
+) -> Path:
+    """Install a skill into a single target SKILL.md path (copy or symlink)."""
+    target_dir = skill_file.parent
+    if link:
+        if skill_dir is None or not skill_dir.is_dir():
+            raise ConfigurationError("Cannot use --link without a valid embedded skill directory.")
+        target_dir.parent.mkdir(parents=True, exist_ok=True)
+        if target_dir.is_symlink() or target_dir.is_file():
+            target_dir.unlink()
+        elif target_dir.is_dir():
+            shutil.rmtree(target_dir)
+        target_dir.symlink_to(skill_dir.resolve(), target_is_directory=True)
+        return target_dir / "SKILL.md"
+
+    if target_dir.is_symlink():
+        target_dir.unlink()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    skill_file.write_text(stamped_content, encoding="utf-8")
+
+    if skill_dir is not None:
+        refs_src = skill_dir / "references"
+        if refs_src.is_dir():
+            refs_dst = target_dir / "references"
+            if refs_dst.exists():
+                shutil.rmtree(refs_dst)
+            shutil.copytree(refs_src, refs_dst)
+
+    return skill_file
+
+
 def install_skill(
     app_name: str,
     version: str,
@@ -90,16 +126,19 @@ def install_skill(
     targets: list[str] | None = None,
     custom_dir: Path | None = None,
     home_dir: Path | None = None,
+    skill_dir: Path | None = None,
+    link: bool = False,
 ) -> list[Path]:
-    """Install SKILL.md into agent directories, stamping the current binary version."""
+    """Install SKILL.md (and optional references/) into agent directories.
+
+    Supports copy mode (stamps metadata.version) and symlink mode (--link).
+    """
     stamped_content = stamp_skill_version(skill_content, version)
     written_paths: list[Path] = []
 
     if custom_dir is not None:
         custom_path = custom_dir if custom_dir.name.endswith(".md") else custom_dir / "SKILL.md"
-        custom_path.parent.mkdir(parents=True, exist_ok=True)
-        custom_path.write_text(stamped_content, encoding="utf-8")
-        written_paths.append(custom_path)
+        written_paths.append(_install_to_target(custom_path, stamped_content, skill_dir=skill_dir, link=link))
         return written_paths
 
     candidates = get_default_skill_targets(app_name, home_dir)
@@ -107,10 +146,7 @@ def install_skill(
 
     for name, skill_file in candidates:
         if name in target_names:
-            # Install if parent directory exists (or always for gemini/agents)
-            skill_file.parent.mkdir(parents=True, exist_ok=True)
-            skill_file.write_text(stamped_content, encoding="utf-8")
-            written_paths.append(skill_file)
+            written_paths.append(_install_to_target(skill_file, stamped_content, skill_dir=skill_dir, link=link))
 
     return written_paths
 

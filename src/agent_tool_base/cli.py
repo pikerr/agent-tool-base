@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from .exit_codes import CtlError, ExitCode, ToolError
+from .exit_codes import CtlError, ExitCode, ToolError, render_error
+from .mcp import McpStdioServer
 from .projection import project_fields
 from .redaction import redact_data
 from .skill import check_skill_hint, extract_skill_name, install_skill
@@ -60,6 +61,7 @@ class AgenticApp:
         self.version = version
         self.description = description
         self.skill_content = skill_content
+        self.skill_dir: Path | None = None
         self.streams = streams or Streams()
         self.commands: dict[str, CommandMeta] = {}
 
@@ -221,11 +223,26 @@ class AgenticApp:
             )
             install_parser.add_argument("--dir", type=Path, default=None, help="Custom installation target directory")
             install_parser.add_argument(
+                "--link",
+                action="store_true",
+                default=False,
+                help="Symlink to embedded skill directory (auto-updates on upgrade)",
+            )
+            install_parser.add_argument(
                 "--target",
                 choices=["gemini", "claude", "agents", "all"],
                 default="all",
                 help="Target agent environments",
             )
+
+        # Built-in 'mcp' command
+        mcp_parser = subparsers.add_parser(
+            "mcp",
+            parents=[common_parser],
+            help="Run thin stdio MCP server (with SEP-2640 skills)",
+        )
+        mcp_sub = mcp_parser.add_subparsers(dest="mcp_action")
+        mcp_sub.add_parser("serve", parents=[common_parser], help="Start stdio MCP server")
 
         # Register user commands
         for cmd_name, meta in self.commands.items():
@@ -306,12 +323,15 @@ class AgenticApp:
                         else [getattr(parsed, "target", "all")]
                     )
                     custom_dir = getattr(parsed, "dir", None)
+                    use_link = bool(getattr(parsed, "link", False))
                     written = install_skill(
                         app_name=self.name,
                         version=self.version,
                         skill_content=self.skill_content or "",
                         targets=targets,
                         custom_dir=custom_dir,
+                        skill_dir=self.skill_dir,
+                        link=use_link,
                     )
                     written_str = [str(p) for p in written]
                     if should_format_as_json(force_json):
@@ -324,6 +344,27 @@ class AgenticApp:
                         self.streams.diagnostic(
                             f"{self.name} v{self.version} skill installed to: {', '.join(written_str)}"
                         )
+                    return ExitCode.OK
+
+            # Handle built-in mcp
+            if subcmd == "mcp":
+                action = getattr(parsed, "mcp_action", None) or "serve"
+                if action == "serve":
+                    def _exec_tool(cmd_name: str, arguments: dict[str, Any]) -> Any:
+                        cmd_meta = self._resolve_command(cmd_name)
+                        if cmd_meta is None:
+                            raise ToolError(ExitCode.NOT_FOUND, f"Unknown command: {cmd_name}")
+                        return cmd_meta.handler(**arguments)
+
+                    server = McpStdioServer(
+                        name=self.name,
+                        version=self.version,
+                        schema=self.build_schema(),
+                        tool_executor=_exec_tool,
+                        skill_content=self.skill_content,
+                        skill_dir=self.skill_dir,
+                    )
+                    server.serve()
                     return ExitCode.OK
 
             # Handle user commands
@@ -362,10 +403,10 @@ class AgenticApp:
             return ExitCode.OK
 
         except (ToolError, CtlError) as err:
-            self.streams.diagnostic(f"Error ({err.exit_code.name}): {err.message}")
+            self.streams.diagnostic(render_error(err, as_json=should_format_as_json(force_json)))
             return err.exit_code
         except Exception as exc:
-            self.streams.diagnostic(f"Unexpected error: {exc}")
+            self.streams.diagnostic(render_error(exc, as_json=should_format_as_json(force_json)))
             return ExitCode.GENERAL_ERROR
 
 

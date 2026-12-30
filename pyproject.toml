@@ -1,6 +1,6 @@
 [project]
 name = "agent-tool-base"
-version = "0.2.0"
+version = "0.3.0"
 description = "Lightweight, zero-dependency foundation for agent-first command-line tools (Agentic Tool Architecture)"
 readme = "README.md"
 authors = [

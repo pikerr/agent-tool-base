@@ -96,7 +96,7 @@ def test_skill_show_subcommand():
 
 def test_introspect_parser():
     import argparse
-    from agent_cli_base.cli import introspect_parser
+    from agent_tool_base.cli import introspect_parser
 
     parser = argparse.ArgumentParser(prog="testctl")
     subparsers = parser.add_subparsers(dest="command")
